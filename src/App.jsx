@@ -34,14 +34,103 @@ const createInitialGame = (level) => ({
   won: false,
 })
 
+const loadProgress = () => {
+  try {
+    const saved = localStorage.getItem('pondoku-progress')
+
+    if (!saved) {
+      return {
+        levelIndex: 0,
+        unlockedLevels: [0],
+        completedLevels: [],
+      }
+    }
+
+    const progress = JSON.parse(saved)
+
+    const validLevels = (values) =>
+      Array.isArray(values)
+        ? values.filter(
+          index =>
+            Number.isInteger(index) &&
+            index >= 0 &&
+            index < levels.length
+        )
+        : []
+
+    const unlockedLevels = [
+      0,
+      ...validLevels(progress.unlockedLevels),
+    ]
+
+    const completedLevels = validLevels(progress.completedLevels)
+
+    return {
+      levelIndex:
+        unlockedLevels.includes(progress.levelIndex)
+          ? progress.levelIndex
+          : 0,
+      unlockedLevels,
+      completedLevels,
+      game: progress.game ?? null,
+    }
+  } catch {
+    return {
+      levelIndex: 0,
+      unlockedLevels: [0],
+      completedLevels: [],
+    }
+  }
+}
+
 function App() {
-  const [levelIndex, setLevelIndex] = useState(0)
+  const [initialProgress] = useState(loadProgress)
+
+  const [levelIndex, setLevelIndex] = useState(initialProgress.levelIndex)
+
+  const [unlockedLevels, setUnlockedLevels] = useState(
+    initialProgress.unlockedLevels
+  )
+
+  const [completedLevels, setCompletedLevels] = useState(
+    initialProgress.completedLevels
+  )
 
   const currentLevel = levels[levelIndex]
   const startingFrogs = currentLevel.startingFrogs
   const solution = currentLevel.solution
 
-  const [game, setGame] = useState(() => createInitialGame(levels[0]))
+  const [game, setGame] = useState(() => {
+    const savedGame = initialProgress.game
+
+    if (
+      savedGame &&
+      Array.isArray(savedGame.frogs) &&
+      Array.isArray(savedGame.notes) &&
+      savedGame.frogs.length <= 7 &&
+      savedGame.notes.length <= 49 &&
+      savedGame.frogs.every(
+        cell => Number.isInteger(cell) && cell >= 0 && cell < 49
+      ) &&
+      savedGame.notes.every(
+        cell => Number.isInteger(cell) && cell >= 0 && cell < 49
+      ) &&
+      new Set(savedGame.frogs).size === savedGame.frogs.length &&
+      new Set(savedGame.notes).size === savedGame.notes.length &&
+      savedGame.frogs.every(cell => !savedGame.notes.includes(cell)) &&
+      levels[initialProgress.levelIndex].startingFrogs.every(
+        cell => savedGame.frogs.includes(cell)
+      ) &&
+      Number.isInteger(savedGame.lives) &&
+      savedGame.lives >= 0 &&
+      savedGame.lives <= 3 &&
+      typeof savedGame.won === 'boolean'
+    ) {
+      return savedGame
+    }
+
+    return createInitialGame(levels[initialProgress.levelIndex])
+  })
   const [history, setHistory] = useState([])
   const [heartAnimation, setHeartAnimation] = useState(0)
 
@@ -50,6 +139,36 @@ function App() {
   useEffect(() => {
     return () => clearTimeout(clickTimer.current)
   }, [])
+
+  useEffect(() => {
+    if (!game.won) return
+
+    setCompletedLevels(prev =>
+      prev.includes(levelIndex) ? prev : [...prev, levelIndex]
+    )
+
+    const nextIndex = levelIndex + 1
+
+    if (nextIndex < levels.length) {
+      setUnlockedLevels(prev =>
+        prev.includes(nextIndex) ? prev : [...prev, nextIndex]
+      )
+    }
+  }, [game.won, levelIndex])
+
+  useEffect(() => {
+    const progress = {
+      levelIndex,
+      unlockedLevels,
+      completedLevels,
+      game,
+    }
+
+    localStorage.setItem(
+      'pondoku-progress',
+      JSON.stringify(progress)
+    )
+  }, [levelIndex, unlockedLevels, completedLevels, game])
 
   const saveHistory = () => {
     setHistory(prev => [
@@ -185,8 +304,21 @@ function App() {
 
     const nextIndex = levelIndex + 1
 
+    setUnlockedLevels(prev =>
+      prev.includes(nextIndex) ? prev : [...prev, nextIndex]
+    )
+
     setLevelIndex(nextIndex)
     setGame(createInitialGame(levels[nextIndex]))
+    setHistory([])
+    setHeartAnimation(0)
+  }
+
+  const selectLevel = (index) => {
+    if (!unlockedLevels.includes(index)) return
+
+    setLevelIndex(index)
+    setGame(createInitialGame(levels[index]))
     setHistory([])
     setHeartAnimation(0)
   }
@@ -219,6 +351,24 @@ function App() {
           <span>🌼</span> {currentLevel.name.toUpperCase()}
         </div>
       </header>
+
+      <div className="level-selector">
+        {levels.map((level, index) => (
+          <button
+            key={index}
+            className={`level-button ${levelIndex === index ? 'active' : ''
+              }`}
+            disabled={!unlockedLevels.includes(index)}
+            onClick={() => selectLevel(index)}
+          >
+            {!unlockedLevels.includes(index)
+              ? `🔒 ${level.name}`
+              : completedLevels.includes(index)
+                ? `✓ ${level.name}`
+                : level.name}
+          </button>
+        ))}
+      </div>
 
       <section className="game-container">
         <div className="game-heading">

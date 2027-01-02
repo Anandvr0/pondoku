@@ -464,3 +464,39 @@ button {
     opacity: 0;
   }
 }
+
+.level-selector {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 20px 0;
+  flex-wrap: wrap;
+}
+
+.level-button {
+  padding: 9px 18px;
+  border: 1px solid #a8c5ad;
+  border-radius: 12px;
+  background: #edf4e9;
+  color: #55745c;
+  font-family: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.level-button:hover:not(:disabled) {
+  background: #dcebd9;
+  transform: translateY(-2px);
+}
+
+.level-button.active {
+  background: #719b7a;
+  color: white;
+  border-color: #719b7a;
+}
+
+.level-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
