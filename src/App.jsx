@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import './App.css'
 
 // Seven connected regions, each containing seven cells.
@@ -13,25 +13,43 @@ const regions = [
   3, 3, 3, 3, 3, 0, 0,
 ]
 
-// The two frogs that are already placed as puzzle clues.
-const startingFrogs = [10, 15]
+const levels = [
+  {
+    name: 'Level 01',
+    startingFrogs: [10, 15],
+    solution: [0, 10, 15, 26, 30, 41, 46],
+  },
+  {
+    name: 'Level 02',
+    startingFrogs: [10, 43],
+    solution: [0, 10, 19, 23, 34, 39, 43],
+  },
+]
 
-// The complete solution for this level.
-const solution = [0, 10, 15, 26, 30, 41, 46]
-
-const initialGame = {
-  frogs: [...startingFrogs],
+const createInitialGame = (level) => ({
+  frogs: [...level.startingFrogs],
   notes: [],
   lives: 3,
   message: 'Find a peaceful home for the remaining frogs.',
   won: false,
-}
+})
 
 function App() {
-  const [game, setGame] = useState(initialGame)
+  const [levelIndex, setLevelIndex] = useState(0)
+
+  const currentLevel = levels[levelIndex]
+  const startingFrogs = currentLevel.startingFrogs
+  const solution = currentLevel.solution
+
+  const [game, setGame] = useState(() => createInitialGame(levels[0]))
   const [history, setHistory] = useState([])
-  const [noteMode, setNoteMode] = useState(false)
   const [heartAnimation, setHeartAnimation] = useState(0)
+
+  const clickTimer = useRef(null)
+
+  useEffect(() => {
+    return () => clearTimeout(clickTimer.current)
+  }, [])
 
   const saveHistory = () => {
     setHistory(prev => [
@@ -46,32 +64,49 @@ function App() {
     ])
   }
 
+  // Single-click: toggle a note after a short delay.
   const handleCellClick = (index) => {
     if (game.won || game.lives === 0) return
 
-    // Fixed puzzle clues cannot be removed.
-    if (startingFrogs.includes(index)) return
+    clearTimeout(clickTimer.current)
 
-    // Remove a frog if its cell is clicked again.
-    if (game.frogs.includes(index)) {
-      saveHistory()
-      setGame(prev => ({
-        ...prev,
-        frogs: prev.frogs.filter(cell => cell !== index),
-        message: 'The frog hopped away!',
-      }))
-      return
-    }
+    clickTimer.current = setTimeout(() => {
+      // Don't add notes to cells containing frogs.
+      if (
+        startingFrogs.includes(index) ||
+        game.frogs.includes(index)
+      ) return
 
-    // Note mode: mark or unmark an empty cell.
-    if (noteMode) {
       saveHistory()
+
       setGame(prev => ({
         ...prev,
         notes: prev.notes.includes(index)
           ? prev.notes.filter(cell => cell !== index)
           : [...prev.notes, index],
       }))
+    }, 250)
+  }
+
+  // Double-click: cancel the pending note and handle the frog.
+  const handleCellDoubleClick = (index) => {
+    clearTimeout(clickTimer.current)
+
+    if (game.won || game.lives === 0) return
+
+    // Fixed frogs cannot be removed.
+    if (startingFrogs.includes(index)) return
+
+    // Double-clicking an existing frog removes it.
+    if (game.frogs.includes(index)) {
+      saveHistory()
+
+      setGame(prev => ({
+        ...prev,
+        frogs: prev.frogs.filter(cell => cell !== index),
+        message: 'The frog hopped away!',
+      }))
+
       return
     }
 
@@ -79,7 +114,6 @@ function App() {
     const col = index % 7
     const region = regions[index]
 
-    // Check existing frogs for rule violations.
     const conflict = game.frogs.some(frog => {
       const frogRow = Math.floor(frog / 7)
       const frogCol = frog % 7
@@ -141,9 +175,20 @@ function App() {
   }
 
   const restart = () => {
-    setGame(initialGame)
+    setGame(createInitialGame(currentLevel))
     setHistory([])
-    setNoteMode(false)
+    setHeartAnimation(0)
+  }
+
+  const nextLevel = () => {
+    if (levelIndex >= levels.length - 1) return
+
+    const nextIndex = levelIndex + 1
+
+    setLevelIndex(nextIndex)
+    setGame(createInitialGame(levels[nextIndex]))
+    setHistory([])
+    setHeartAnimation(0)
   }
 
   const showHint = () => {
@@ -171,7 +216,7 @@ function App() {
         </div>
 
         <div className="level-badge">
-          <span>🌼</span> LEVEL 01
+          <span>🌼</span> {currentLevel.name.toUpperCase()}
         </div>
       </header>
 
@@ -231,6 +276,7 @@ function App() {
                 className={`puzzle-cell region-${region} ${startingFrogs.includes(index) ? 'fixed-cell' : ''
                   }`}
                 onClick={() => handleCellClick(index)}
+                onDoubleClick={() => handleCellDoubleClick(index)}
                 disabled={game.won || game.lives === 0}
                 aria-label={`Row ${Math.floor(index / 7) + 1}, column ${index % 7 + 1}`}
               >
@@ -254,8 +300,18 @@ function App() {
         {game.won && (
           <div className="win-message">
             <span>🌸</span>
-            <strong>Pond perfectly solved!</strong>
+            <strong>
+              {levelIndex === levels.length - 1
+                ? 'All available levels completed!'
+                : 'Level completed!'}
+            </strong>
             <span>🐸</span>
+
+            {levelIndex < levels.length - 1 && (
+              <button onClick={nextLevel}>
+                Next Level →
+              </button>
+            )}
           </div>
         )}
 
@@ -277,15 +333,6 @@ function App() {
           </button>
 
           <button
-            className={`control-button ${noteMode ? 'active' : ''}`}
-            onClick={() => setNoteMode(prev => !prev)}
-            disabled={game.won || game.lives === 0}
-          >
-            <span>✕</span>
-            {noteMode ? 'Notes ON' : 'Notes'}
-          </button>
-
-          <button
             className="control-button"
             onClick={showHint}
             disabled={game.won || game.lives === 0}
@@ -301,9 +348,7 @@ function App() {
         </div>
 
         <p className="instructions">
-          {noteMode
-            ? 'Tap a water tile to mark or remove a note.'
-            : 'Tap a water tile to place or remove a frog.'}
+          Single-click to add a note · Double-click to place or remove a frog.
         </p>
       </section>
 
